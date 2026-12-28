@@ -100,12 +100,13 @@ Now get the values for signals:
         if args.signals:
             selected_signals = []
             for s in args.signals:
-                r = re.compile(s)
+                if args.regexp:
+                    r = re.compile(s)
                 for a in all_signals:
                     if (
                         (args.regexp and r.search(a)) or
                         (args.exact and s == a) or
-                        (not args.exact and s in a)
+                        (not args.exact and not args.regexp and s in a)
                     ):
                         selected_signals.append(a)
         if args.list:
@@ -116,6 +117,8 @@ Now get the values for signals:
             print('\n'.join(signals))
         else:
             if args.signals:
+                if not selected_signals:
+                    parser.error('no signals match the requested selection')
                 signals = selected_signals
             else:
                 signals = []
