@@ -422,8 +422,17 @@ class Scope(MutableMapping):
 
     def __getitem__(self, k) :
         if isinstance(k, _RE_TYPE):
-            pattern = '^'+re.escape(self.name)+r'\.'+k.pattern
-            return self.vcd[re.compile(pattern)]
+            # Match the original compiled pattern against relative names.
+            # Concatenating pattern strings loses flags and lets an alternative
+            # bypass the required scope prefix.
+            prefix = self.name + '.'
+            matches = [
+                name for name in self.vcd.signals + list(self.vcd.scopes)
+                if name.startswith(prefix) and k.match(name[len(prefix):])
+            ]
+            if len(matches) == 1:
+                return self.vcd[matches[0]]
+            return matches
         if k in self.subElements:
             element = self.subElements.__getitem__(k)
             if isinstance(element, Scope):

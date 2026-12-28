@@ -200,6 +200,56 @@ $end
             else:
                 self.assertEqual(int(signal_d,2), ((t - 4)//2)%4)
 
+    def test_scope_regex_is_relative_and_keeps_flags(self):
+        vcd = VCDVCD(vcd_string="""$scope module first $end
+$var wire 1 ! clock $end
+$var wire 1 " data $end
+$scope module inner $end
+$var wire 1 # status $end
+$upscope $end
+$upscope $end
+$scope module second $end
+$var wire 1 $ data $end
+$var wire 1 % clock $end
+$upscope $end
+$enddefinitions $end
+#0
+0!
+1"
+0#
+1$
+1%
+#10
+1!
+0"
+1#
+0$
+0%
+""", store_scopes=True)
+        first = vcd['first']
+        cases = (
+            # Alternatives must not leak sibling-scope signals.
+            (re.compile(r'clock$|data$'), ['first.clock', 'first.data']),
+            (re.compile(r'^CLOCK$', re.IGNORECASE), vcd['first.clock']),
+            (re.compile(r'(?i)^DATA$'), vcd['first.data']),
+            (re.compile(r'^inner\.status$'), vcd['first.inner.status']),
+            (re.compile(r'^inner$'), vcd['first.inner']),
+            (re.compile(r'not_here$|second\.clock$'), []),
+            (re.compile(r'not_here$'), []),
+        )
+        for pattern, expected in cases:
+            with self.subTest(pattern=pattern):
+                actual = first[pattern]
+                if isinstance(expected, list):
+                    self.assertEqual(actual, expected)
+                else:
+                    self.assertIs(actual, expected)
+        self.assertEqual(first[re.compile(r'clock$')][0], '0')
+        self.assertEqual(first[re.compile(r'clock$')][10], '1')
+        # Existing global regex search remains independent of scope lookup.
+        self.assertEqual(vcd[re.compile(r'clock$')],
+                         ['first.clock', 'second.clock'])
+
     def test_toplevel_signal(self):
         vcd = VCDVCD(vcd_string=self.SMALL_CLOCK_VCD)
         signal = vcd['clock']
