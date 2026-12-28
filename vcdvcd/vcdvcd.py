@@ -154,6 +154,7 @@ class VCDVCD(object):
         hier = []
         time = 0
         first_time = True
+        definitions_done = False
 
         def handle_value_change(line):
             value = line[0]
@@ -178,6 +179,10 @@ class VCDVCD(object):
             line = line.strip()
             if line == '':
                 continue
+            # Simulation tokens are whitespace-delimited. Keep the original
+            # leading character in header metadata, which may contain free text.
+            if definitions_done:
+                line0 = line[0]
             if line0 == '#':
                 callbacks.time(self, time, cur_sig_vals)
                 time = int(line.split()[0][1:])
@@ -204,6 +209,7 @@ class VCDVCD(object):
             elif line0 in self._VALUE:
                 handle_value_change(line)
             elif '$enddefinitions' in line:
+                definitions_done = True
                 if only_sigs:
                     break
                 callbacks.enddefinitions(self, signals, cur_sig_vals)

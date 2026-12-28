@@ -241,6 +241,75 @@ $end
         self.assertEqual(signal[3], '0')
 
 
+    def test_indented_simulation_tokens(self):
+        # VCD tokens may be separated by spaces, tabs, or line breaks.
+        header = ('''$timescale 1 ns $end
+$scope module top $end
+$var reg 1 ! scalar $end
+$var wire 4 " vector [3:0] $end
+$var real 1 # analog $end
+$upscope $end
+$enddefinitions $end
+''')
+        body = "\n".join((
+            "#0", "$dumpvars", "0!", 'b0001 "', "r1.5 #", "$end",
+            "#3 1!", 'b0010 "', "r-2.25 #", "#5", "x!", 'b1010 "',
+            "r0 #", "#9",
+        )) + "\n"
+
+        class Recorder(vcdvcd.StreamParserCallbacks):
+            def __init__(self):
+                self.events = []
+
+            def time(self, vcd, time, cur_sig_vals):
+                self.events.append(("time", time, dict(cur_sig_vals)))
+
+            def value(self, vcd, time, value, identifier_code, cur_sig_vals):
+                self.events.append(("value", time, value, identifier_code))
+
+        plain = Recorder()
+        expected = VCDVCD(vcd_string=header + body, callbacks=plain)
+        self.assertEqual(expected['top.scalar'].tv, [(0, '0'), (3, '1'), (5, 'x')])
+        self.assertEqual(expected['top.vector[3:0]'].tv,
+                         [(0, '0001'), (3, '0010'), (5, '1010')])
+        self.assertEqual(expected['top.analog'].tv, [(0, '1.5'), (3, '-2.25'), (5, '0')])
+        for indent in (' ', '\t', ' \t '):
+            indented = '\n'.join(indent + line + '  ' for line in body.splitlines()) + '\n'
+            with self.subTest(indent=indent):
+                recorded = Recorder()
+                parsed = VCDVCD(vcd_string=header + indented, callbacks=recorded)
+                self.assertEqual((parsed.begintime, parsed.endtime), (0, 9))
+                self.assertEqual(recorded.events, plain.events)
+                for name in expected.signals:
+                    self.assertEqual(parsed[name].tv, expected[name].tv)
+                expected_cutoff = VCDVCD(vcd_string=header + body, to_time=3)
+                actual_cutoff = VCDVCD(vcd_string=header + indented, to_time=3)
+                for name in expected_cutoff.signals:
+                    self.assertEqual(actual_cutoff[name].tv, expected_cutoff[name].tv)
+                streamed = Recorder()
+                no_storage = VCDVCD(vcd_string=header + indented,
+                                    callbacks=streamed, store_tvs=False)
+                self.assertEqual(streamed.events, plain.events)
+                self.assertTrue(all(not no_storage[name].tv for name in expected.signals))
+
+    def test_indented_header_text_is_not_a_simulation_event(self):
+        # The free-text version/date payload is not a value change.
+        vcd = VCDVCD(vcd_string='''$version
+   release description with several words
+$end
+$var reg 1 ! clock $end
+$date
+    #123 not a timestamp
+$end
+$enddefinitions $end
+    #0
+    1!
+    #2
+    0!
+''')
+        self.assertEqual((vcd.begintime, vcd.endtime), (0, 2))
+        self.assertEqual(vcd['clock'].tv, [(0, '1'), (2, '0')])
+
     def test_nonexistent_signal(self):
         vcd = VCDVCD(vcd_string=self.SMALL_CLOCK_VCD)
         with self.assertRaises(KeyError):
