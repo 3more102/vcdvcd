@@ -430,6 +430,7 @@ class Scope(MutableMapping):
                 return element
 
             return self.vcd[element]
+        raise KeyError(k)
 
     def __delitem__(self, v) :
         return self.subElements.__delitem__(v)

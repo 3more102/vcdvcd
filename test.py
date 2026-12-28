@@ -149,6 +149,23 @@ $end
             self.assertTrue(     element in scope_counter_tb)
 
 
+    def test_scope_missing_key_mapping_contract(self):
+        vcd = VCDVCD('counter_tb.vcd', store_scopes=True)
+        scope = vcd['counter_tb']
+        sentinel = object()
+
+        self.assertNotIn('absent', scope)
+        self.assertIs(scope.get('clock', sentinel), scope['clock'])
+        self.assertIs(scope.get('top', sentinel), vcd['counter_tb.top'])
+        self.assertIs(scope['top'].get('absent', sentinel), sentinel)
+        with self.assertRaises(KeyError) as cm:
+            scope['absent']
+        self.assertEqual(cm.exception.args, ('absent',))
+        self.assertIs(scope.get('absent', sentinel), sentinel)
+        self.assertIs(scope.pop('absent', sentinel), sentinel)
+        self.assertIsNone(scope.get('absent'))
+        self.assertNotIn('absent', scope)
+
     def test_scopes(self):
         vcd = VCDVCD('counter_tb.vcd', store_scopes=True)
         scope_counter_tb = vcd[re.compile('counter_tb$')]
