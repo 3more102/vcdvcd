@@ -98,6 +98,87 @@ $end
         self.assertEqual(signal[24], '10')
         self.assertEqual(signal[25], '10')
 
+    def test_random_access_at_repeated_timestamp(self):
+        vcd = VCDVCD(vcd_string='''$var wire 1 ! scalar $end
+$var wire 4 ; vector $end
+$var real 64 : analog $end
+$enddefinitions $end
+#2
+1!
+0!
+b1010 ;
+b0011 ;
+r2.5 :
+r-1.25 :
+#5
+0!
+1!
+b0000 ;
+b1111 ;
+r0.5 :
+r3.25 :
+#9
+''')
+        histories = {
+            'scalar': [(2, '1'), (2, '0'), (5, '0'), (5, '1')],
+            'vector': [(2, '1010'), (2, '0011'), (5, '0000'), (5, '1111')],
+            'analog': [(2, '2.5'), (2, '-1.25'), (5, '0.5'), (5, '3.25')],
+        }
+        for name, events in histories.items():
+            signal = vcd[name]
+            self.assertEqual(signal.tv, events)
+            for time in range(-1, 11):
+                with self.subTest(name=name, time=time):
+                    # Independent chronological scan, preserving input order.
+                    expected = next((value for tick, value in reversed(events)
+                                     if tick <= max(time, 0)), None)
+                    self.assertEqual(signal[time], expected)
+            with self.subTest(name=name, kind='slice'):
+                self.assertEqual(signal[2:7], [events[1][1]] * 3
+                                 + [events[3][1]] * 2)
+
+    def test_random_access_with_many_same_tick_changes(self):
+        # Deliberately non-lexicographic changes at sparse integer timestamps,
+        # including large ticks and runs with only one change (control).
+        ticks = [0, 3, 10, 25, 100, 2**60]
+        pattern = ['10', '01', '11', '00', 'xz', '01']
+        events = []
+        lines = ['$var wire 2 ! bits $end', '$var wire 1 ? unused $end',
+                 '$enddefinitions $end']
+        for i, tick in enumerate(ticks):
+            lines.append('#' + str(tick))
+            values = pattern[i:] + pattern[:i] if i % 2 == 0 else [pattern[i]]
+            for value in values:
+                lines.append('b' + value + ' !')
+                events.append((tick, value))
+        vcd = VCDVCD(vcd_string='\n'.join(lines))
+        signal = vcd['bits']
+        self.assertEqual(vcd['unused'].tv, [])
+        self.assertIsNone(vcd['unused'][2**60])
+        self.assertEqual(signal.tv, events)
+        for tick in ticks:
+            for time in (tick - 1, tick, tick + 1):
+                with self.subTest(time=time):
+                    expected = next((value for t, value in reversed(events)
+                                     if t <= max(time, 0)), None)
+                    self.assertEqual(signal[time], expected)
+
+    def test_random_access_includes_all_changes_at_cutoff(self):
+        vcd = VCDVCD(vcd_string='''$var wire 1 ! scalar $end
+$enddefinitions $end
+#0
+0!
+#5
+1!
+0!
+#6
+1!
+''', to_time=5)
+        signal = vcd['scalar']
+        self.assertEqual(signal.tv, [(0, '0'), (5, '1'), (5, '0')])
+        self.assertEqual(signal[5], '0')
+        self.assertEqual(signal[6], '0')
+
     def test_constructor_signals(self):
         vcd = VCDVCD('counter_tb.vcd', signals=['counter_tb.out[1:0]', 'counter_tb.clock'])
         vcd['counter_tb.out[1:0]']

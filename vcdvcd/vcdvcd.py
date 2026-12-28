@@ -376,7 +376,8 @@ class Signal(object):
 
     def __getitem__(self, time):
         """
-        Get the value of a signal at a given time.
+        Get the value of a signal at a given time. If several changes
+        occur at that time, return the last value in file order.
 
         :type time: Union[int, slice]
         :rtype time: str
@@ -390,14 +391,10 @@ class Signal(object):
             if time < 0 : #Handle negative indices
                 time = 0
 
-            left = bisect.bisect_left(self.tv, (time, ''))
-            if left == len(self.tv):
-                i = left - 1
-            else:
-                if self.tv[left][0] == time:
-                    i = left
-                else:
-                    i = left - 1
+            # Search at the next integer tick so all changes at the
+            # requested tick are included. The last is the effective value.
+            # A one-element tuple compares by timestamp alone.
+            i = bisect.bisect_left(self.tv, (time + 1,)) - 1
             if i == -1:
                 return None
             return self.tv[i][1]
