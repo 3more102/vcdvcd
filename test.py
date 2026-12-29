@@ -241,6 +241,37 @@ $end
         self.assertEqual(signal[3], '0')
 
 
+    def test_date_version_metadata_is_not_parsed_as_commands(self):
+        from decimal import Decimal
+
+        # Header metadata is free text terminated by the $end keyword.
+        # It can quote VCD commands and timestamp-looking build IDs.
+        headers = [
+            "$date #42 $end\n",
+            "$version supports $scope module fictional $end\n",
+            "$version\n#42\n$end\n",
+            "$date\n$var wire 1 ! fictional\n$end\n",
+            "$version\nincludes $enddefinitions marker\n$end\n",
+            "$date\n$timescale 100 ns\n$end\n",
+        ]
+        normal = ("$timescale 1 ns $end\n$scope module top $end\n"
+                  "$var wire 1 ! actual $end\n$upscope $end\n"
+                  "$enddefinitions $end\n#0\n0!\n#2\n1!\n")
+        for metadata in headers:
+            for only_sigs in (False, True):
+                with self.subTest(metadata=metadata, only_sigs=only_sigs):
+                    vcd = VCDVCD(vcd_string=metadata + normal,
+                                 only_sigs=only_sigs, store_scopes=True)
+                    self.assertEqual(vcd.signals, ["top.actual"])
+                    self.assertEqual(list(vcd.scopes), ["top"])
+                    self.assertEqual(vcd.timescale["timescale"], Decimal("1e-9"))
+                    self.assertEqual(vcd.begintime, 0)
+                    if only_sigs:
+                        self.assertEqual(vcd["top.actual"].tv, [])
+                    else:
+                        self.assertEqual(vcd["top.actual"].tv, [(0, "0"), (2, "1")])
+                        self.assertEqual(vcd.endtime, 2)
+
     def test_nonexistent_signal(self):
         vcd = VCDVCD(vcd_string=self.SMALL_CLOCK_VCD)
         with self.assertRaises(KeyError):

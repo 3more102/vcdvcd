@@ -178,6 +178,18 @@ class VCDVCD(object):
             line = line.strip()
             if line == '':
                 continue
+            if (line.startswith(('$date', '$version')) and
+                    line.split()[0] in ('$date', '$version')):
+                # These metadata commands contain free text, not nested
+                # VCD declarations or value changes. Ignore their bodies
+                # through the terminating keyword, including multiline text.
+                if '$end' not in line.split()[1:]:
+                    for metadata_line in vcd_file:
+                        if '$end' in metadata_line.split():
+                            break
+                    else:
+                        raise ValueError("Unterminated VCD metadata command")
+                continue
             if line0 == '#':
                 callbacks.time(self, time, cur_sig_vals)
                 time = int(line.split()[0][1:])
