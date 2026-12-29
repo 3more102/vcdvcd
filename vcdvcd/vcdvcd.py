@@ -382,10 +382,14 @@ class Signal(object):
         :rtype time: str
         """
         if isinstance( time, slice ) :
-            if not self.endtime:
-                self.endtime = self.tv[-1][0]
+            # A parsed zero-duration trace has an explicit endtime of zero.
+            # For a standalone Signal, infer the current horizon without caching
+            # it, since callers can append to the public time/value list.
+            endtime = self.endtime
+            if endtime is None:
+                endtime = self.tv[-1][0] if self.tv else 0
             #Get the start, stop, and step from the slice
-            return [self[ii] for ii in range(*time.indices(self.endtime))]
+            return [self[ii] for ii in range(*time.indices(endtime))]
         elif isinstance( time, int ) :
             if time < 0 : #Handle negative indices
                 time = 0
