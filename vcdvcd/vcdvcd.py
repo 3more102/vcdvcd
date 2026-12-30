@@ -249,7 +249,11 @@ class VCDVCD(object):
             elif '$timescale' in line:
                 if not '$end' in line:
                     while True:
-                        line += " " + vcd_file.readline().strip().rstrip()
+                        next_line = vcd_file.readline()
+                        if next_line == '':
+                            vcd_file.close()
+                            raise EOFError("Unterminated $timescale block")
+                        line += " " + next_line.strip().rstrip()
                         if '$end'  in line:
                             break
                 timescale = ' '.join(line.split()[1:-1])
@@ -271,6 +275,9 @@ class VCDVCD(object):
                 if not '$end' in line:
                     while True:
                         line = vcd_file.readline()
+                        if line == '':
+                            vcd_file.close()
+                            raise EOFError("Unterminated $comment block")
                         if '$end' in line:
                             break
         callbacks.time(self, time, cur_sig_vals)
