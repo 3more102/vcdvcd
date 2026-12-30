@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 
 import unittest
+import contextlib
+import io
 import re
 
-from vcdvcd import VCDVCD
+from vcdvcd import VCDVCD, PrintDumpsStreamParserCallbacks
 import vcdvcd
 
 class Test(unittest.TestCase):
@@ -290,6 +292,55 @@ $end
         self.assertEqual(vcd.timescale["factor"], Decimal('1E-12'))
         # but its badly rounded
         self.assertAlmostEqual(Decimal('6.666E-9') * Decimal('150E6'), 1, places=3)
+
+class TestEmptyDumpColumns(unittest.TestCase):
+    def test_time_only_dump_with_no_selected_signal(self):
+        source = (
+            '$scope module top $end\n'
+            '$var wire 1 ! status $end\n$upscope $end\n'
+            '$enddefinitions $end\n#0\n0!\n#2\n1!\n#5\n'
+        )
+        for deltas in (True, False):
+            with self.subTest(deltas=deltas):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    vcd = VCDVCD(
+                        vcd_string=source,
+                        signal_res=[re.compile(r'^other\.')],
+                        callbacks=PrintDumpsStreamParserCallbacks(deltas=deltas),
+                    )
+                self.assertEqual(vcd.signals, [])
+                self.assertEqual(vcd.endtime, 5)
+                expected = ['0 time', '', '0 ', '=']
+                # An empty selection has no changes. Non-delta mode still
+                # emits the timestamps, including the parser's initial time.
+                if not deltas:
+                    expected.extend(['0', '0', '2', '5'])
+                self.assertEqual(output.getvalue().splitlines(), expected)
+
+    def test_time_only_dump_with_empty_declarations(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            vcd = VCDVCD(
+                vcd_string='$enddefinitions $end\n#3\n#7\n',
+                callbacks=PrintDumpsStreamParserCallbacks(deltas=False),
+            )
+        self.assertEqual(vcd.signals, [])
+        self.assertEqual(output.getvalue().splitlines(), [
+            '0 time', '', '0 ', '=', '0', '3', '7',
+        ])
+
+    def test_existing_nonempty_table_unchanged(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            VCDVCD(
+                vcd_string='$var wire 1 ! status $end\n$enddefinitions $end\n#0\n0!\n#2\n1!\n',
+                callbacks=PrintDumpsStreamParserCallbacks(),
+            )
+        self.assertEqual(output.getvalue().splitlines(), [
+            '0 time', '1 status', '', '0 1 ', '===', '0 0', '2 1',
+        ])
+
 
 if __name__ == '__main__':
     unittest.main()

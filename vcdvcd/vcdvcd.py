@@ -538,7 +538,7 @@ class PrintDumpsStreamParserCallbacks(StreamParserCallbacks):
             width = max(((size // 4)), int(math.floor(math.log10(i))) + 1)
             self._references_to_widths[ref] = width
         print()
-        print('0 '.format(i, ), end='')
+        print('0 ', end='')
         for i, ref in enumerate(self._print_dumps_refs, 1):
             print('{0:>{1}d} '.format(i, self._references_to_widths[ref]), end='')
         print()
