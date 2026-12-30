@@ -75,6 +75,26 @@ $end
 #20  1"
 '''
 
+    def test_multiline_scope_declarations(self):
+        for outer in ("$scope\nmodule\ntop\n$end",
+                      "$scope module\n  top $end",
+                      "$scope module top\n$end",
+                      "$scope module top $end"):
+            with self.subTest(outer=outer):
+                source = (outer + "\n$var wire 1 ! a $end\n"
+                          "$scope\nfunction child $end\n"
+                          '$var wire 2 " b [1:0] $end\n'
+                          "$upscope $end\n"
+                          "$var wire 1 # c $end\n$upscope $end\n"
+                          "$enddefinitions $end\n#0\n0!\nb01 \"\n1#\n"
+                          "#4\n1!\nb10 \"\n0#\n")
+                vcd = VCDVCD(vcd_string=source, store_scopes=True)
+                self.assertEqual(vcd.signals, ['top.a', 'top.child.b[1:0]', 'top.c'])
+                self.assertEqual(vcd['top.a'].tv, [(0, '0'), (4, '1')])
+                self.assertEqual(vcd['top']['child']['b[1:0]'].tv, [(0, '01'), (4, '10')])
+                self.assertEqual(vcd['top.c'].tv, [(0, '1'), (4, '0')])
+                self.assertEqual(set(vcd['top']), {'a', 'child', 'c'})
+
     def test_data(self):
         vcd = VCDVCD('counter_tb.vcd')
         signal = vcd['counter_tb.out[1:0]']

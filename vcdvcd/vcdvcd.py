@@ -208,7 +208,14 @@ class VCDVCD(object):
                     break
                 callbacks.enddefinitions(self, signals, cur_sig_vals)
             elif '$scope' in line:
-                scope_name = line.split()[2]
+                # Whitespace (including line breaks) separates VCD tokens.
+                tokens = line.split()
+                while '$end' not in tokens:
+                    continuation = vcd_file.readline()
+                    if not continuation:
+                        raise ValueError("Unterminated $scope declaration")
+                    tokens.extend(continuation.split())
+                scope_name = tokens[2]
                 hier.append(scope_name)
 
                 if store_scopes:
