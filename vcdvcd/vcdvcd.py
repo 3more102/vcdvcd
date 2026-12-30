@@ -232,14 +232,14 @@ class VCDVCD(object):
                     reference = path + '.' + name
                 else:
                     reference = name
-                if store_scopes:
-                    scopes_stack[-1][name] = reference
                 matches_re = False
                 for signal_re in signal_res:
                     if signal_re.match(reference):
                         matches_re = True
                         break
                 if matches_re or (reference in signals_set) or all_sigs:
+                    if store_scopes:
+                        scopes_stack[-1][name] = reference
                     self.signals.append(reference)
                     if identifier_code not in self.data:
                         self.data[identifier_code] = Signal(size, type)

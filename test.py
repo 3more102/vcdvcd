@@ -200,6 +200,50 @@ $end
             else:
                 self.assertEqual(int(signal_d,2), ((t - 4)//2)%4)
 
+    def test_filtered_scope_mapping(self):
+        vcd_string = '''$scope module top $end
+$var wire 1 ! a $end
+$var wire 1 " b $end
+$scope module child $end
+$var wire 1 ! alias_a $end
+$var wire 1 # c $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+0!
+1"
+0#
+#1
+1!
+0"
+1#
+'''
+        cases = [
+            ({'signals': ['top.a', 'top.child.c']}, ['a'], ['c']),
+            ({'signal_res': [re.compile(r'top\.child\.alias_a$')]},
+             [], ['alias_a']),
+            ({'signals': ['top.b'], 'signal_res': [re.compile(r'top\.a$')]},
+             ['a', 'b'], []),
+            ({}, ['a', 'b'], ['alias_a', 'c']),
+        ]
+        for options, root_keys, child_keys in cases:
+            with self.subTest(options=options):
+                vcd = VCDVCD(vcd_string=vcd_string, store_scopes=True, **options)
+                root = vcd['top']
+                child = root['child']
+                self.assertEqual(set(root), set(root_keys + ['child']))
+                self.assertEqual(set(child), set(child_keys))
+                for scope, names in ((root, root_keys), (child, child_keys)):
+                    self.assertEqual(set(dict(scope)), set(scope))
+                    for name in names:
+                        self.assertIs(scope[name], vcd[scope.name + '.' + name])
+                self.assertEqual(set(vcd.signals),
+                                 {'top.' + n for n in root_keys} |
+                                 {'top.child.' + n for n in child_keys})
+                if 'a' in root_keys and 'alias_a' in child_keys:
+                    self.assertIs(root['a'], child['alias_a'])
+
     def test_toplevel_signal(self):
         vcd = VCDVCD(vcd_string=self.SMALL_CLOCK_VCD)
         signal = vcd['clock']
