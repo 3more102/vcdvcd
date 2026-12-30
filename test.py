@@ -291,5 +291,90 @@ $end
         # but its badly rounded
         self.assertAlmostEqual(Decimal('6.666E-9') * Decimal('150E6'), 1, places=3)
 
+
+class TestStreamLifetime(unittest.TestCase):
+    def test_owned_stream_closed_on_callback_error(self):
+        import io
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from vcdvcd import StreamParserCallbacks
+
+        class Failing(StreamParserCallbacks):
+            def __init__(self, point):
+                self.point = point
+
+            def enddefinitions(self, *args):
+                if self.point == "enddefinitions":
+                    raise RuntimeError("chosen callback failure")
+
+            def time(self, *args):
+                if self.point == "time":
+                    raise RuntimeError("chosen callback failure")
+
+            def value(self, *args, **kwargs):
+                if self.point == "value":
+                    raise RuntimeError("chosen callback failure")
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "sample.vcd"
+            p.write_text(Test.SMALL_CLOCK_VCD)
+            orig_open = open
+            orig_string = io.StringIO
+            for method in ("file", "string"):
+                for point in ("enddefinitions", "time", "value"):
+                    with self.subTest(method=method, point=point):
+                        opened = []
+                        def tracked(*args, **kw):
+                            stream = (orig_open if method == "file" else orig_string)(*args, **kw)
+                            opened.append(stream)
+                            return stream
+                        opts = ({"vcd_path": str(p)} if method == "file"
+                                else {"vcd_string": Test.SMALL_CLOCK_VCD})
+                        with patch("builtins.open" if method == "file" else "io.StringIO", side_effect=tracked):
+                            with self.assertRaisesRegex(RuntimeError, "chosen callback failure"):
+                                VCDVCD(**opts, callbacks=Failing(point))
+                        try:
+                            self.assertEqual(len(opened), 1)
+                            self.assertTrue(opened[0].closed)
+                        finally:
+                            for stream in opened:
+                                stream.close()
+
+    def test_owned_stream_closed_on_malformed_value(self):
+        import io
+        from unittest.mock import patch
+        original = io.StringIO
+        opened = []
+        def tracked(*args, **kwargs):
+            result = original(*args, **kwargs)
+            opened.append(result)
+            return result
+        with patch("io.StringIO", side_effect=tracked):
+            with self.assertRaises(ValueError):
+                VCDVCD(vcd_string=Test.SMALL_CLOCK_VCD + "b101\n")
+        try:
+            self.assertEqual(len(opened), 1)
+            self.assertTrue(opened[0].closed)
+        finally:
+            for stream in opened:
+                stream.close()
+
+    def test_owned_stream_closed_on_success_and_cutoff(self):
+        import io
+        from unittest.mock import patch
+        original = io.StringIO
+        for opts in ({}, {"to_time": 1}, {"only_sigs": True}):
+            opened = []
+            def tracked(*args, **kwargs):
+                stream = original(*args, **kwargs)
+                opened.append(stream)
+                return stream
+            with patch("io.StringIO", side_effect=tracked):
+                VCDVCD(vcd_string=Test.SMALL_CLOCK_VCD, **opts)
+            self.assertEqual(len(opened), 1)
+            self.assertTrue(opened[0].closed)
+
+
 if __name__ == '__main__':
     unittest.main()

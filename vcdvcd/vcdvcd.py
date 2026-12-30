@@ -170,113 +170,115 @@ class VCDVCD(object):
             vcd_file = io.StringIO(vcd_string)
         else:
             vcd_file = open(vcd_path, 'r')
-        while True:
-            line = vcd_file.readline()
-            if line == '':
-                break
-            line0 = line[0]
-            line = line.strip()
-            if line == '':
-                continue
-            if line0 == '#':
-                callbacks.time(self, time, cur_sig_vals)
-                time = int(line.split()[0][1:])
-                if first_time:
-                    self.begintime = time
-                    first_time = False
-                self.endtime = time
-                self.signal_changed = False
-                if to_time is not None and time > to_time:
+        try:
+            while True:
+                line = vcd_file.readline()
+                if line == '':
                     break
-                # If value change happens on same line, handle them here
-                changes = list(filter(None, line.split()[1:]))
-                if len(changes) > 0:
-                    for change in changes:
-                        if change[0] in self._VALUE:
-                            handle_value_change(change)
-                        elif change[0] in  self._VECTOR_VALUE_CHANGE:
-                            # This is not supported by this simple parser,
-                            # because the value and identifier are separated by
-                            # whitespace
-                            raise Exception("Vector value changes have to be on a separate line!")
-            elif line0 in self._VECTOR_VALUE_CHANGE:
-                handle_vector_value_change(line)
-            elif line0 in self._VALUE:
-                handle_value_change(line)
-            elif '$enddefinitions' in line:
-                if only_sigs:
-                    break
-                callbacks.enddefinitions(self, signals, cur_sig_vals)
-            elif '$scope' in line:
-                scope_name = line.split()[2]
-                hier.append(scope_name)
-
-                if store_scopes:
-                    full_scope_name              = '.'.join(hier)
-                    new_scope                    = Scope(full_scope_name,self)
-                    scopes_stack[-1][scope_name] = new_scope
-                    self.scopes[full_scope_name] = new_scope
-                    scopes_stack.append(new_scope)
-            elif '$upscope' in line:
-                hier.pop()
-                if store_scopes:
-                    scopes_stack.pop()
-            elif '$var' in line:
-                ls = line.split()
-                type = ls[1]
-                size = ls[2]
-                identifier_code = ls[3]
-                name = ''.join(ls[4:-1])
-                path = '.'.join(hier)
-                if path:
-                    reference = path + '.' + name
-                else:
-                    reference = name
-                if store_scopes:
-                    scopes_stack[-1][name] = reference
-                matches_re = False
-                for signal_re in signal_res:
-                    if signal_re.match(reference):
-                        matches_re = True
+                line0 = line[0]
+                line = line.strip()
+                if line == '':
+                    continue
+                if line0 == '#':
+                    callbacks.time(self, time, cur_sig_vals)
+                    time = int(line.split()[0][1:])
+                    if first_time:
+                        self.begintime = time
+                        first_time = False
+                    self.endtime = time
+                    self.signal_changed = False
+                    if to_time is not None and time > to_time:
                         break
-                if matches_re or (reference in signals_set) or all_sigs:
-                    self.signals.append(reference)
-                    if identifier_code not in self.data:
-                        self.data[identifier_code] = Signal(size, type)
-                    self.data[identifier_code].references.append(reference)
-                    self.references_to_ids[reference] = identifier_code
-                    cur_sig_vals[identifier_code] = 'x'
-            elif '$timescale' in line:
-                if not '$end' in line:
-                    while True:
-                        line += " " + vcd_file.readline().strip().rstrip()
-                        if '$end'  in line:
+                    # If value change happens on same line, handle them here
+                    changes = list(filter(None, line.split()[1:]))
+                    if len(changes) > 0:
+                        for change in changes:
+                            if change[0] in self._VALUE:
+                                handle_value_change(change)
+                            elif change[0] in  self._VECTOR_VALUE_CHANGE:
+                                # This is not supported by this simple parser,
+                                # because the value and identifier are separated by
+                                # whitespace
+                                raise Exception("Vector value changes have to be on a separate line!")
+                elif line0 in self._VECTOR_VALUE_CHANGE:
+                    handle_vector_value_change(line)
+                elif line0 in self._VALUE:
+                    handle_value_change(line)
+                elif '$enddefinitions' in line:
+                    if only_sigs:
+                        break
+                    callbacks.enddefinitions(self, signals, cur_sig_vals)
+                elif '$scope' in line:
+                    scope_name = line.split()[2]
+                    hier.append(scope_name)
+
+                    if store_scopes:
+                        full_scope_name              = '.'.join(hier)
+                        new_scope                    = Scope(full_scope_name,self)
+                        scopes_stack[-1][scope_name] = new_scope
+                        self.scopes[full_scope_name] = new_scope
+                        scopes_stack.append(new_scope)
+                elif '$upscope' in line:
+                    hier.pop()
+                    if store_scopes:
+                        scopes_stack.pop()
+                elif '$var' in line:
+                    ls = line.split()
+                    type = ls[1]
+                    size = ls[2]
+                    identifier_code = ls[3]
+                    name = ''.join(ls[4:-1])
+                    path = '.'.join(hier)
+                    if path:
+                        reference = path + '.' + name
+                    else:
+                        reference = name
+                    if store_scopes:
+                        scopes_stack[-1][name] = reference
+                    matches_re = False
+                    for signal_re in signal_res:
+                        if signal_re.match(reference):
+                            matches_re = True
                             break
-                timescale = ' '.join(line.split()[1:-1])
-                magnitude = Decimal(re.findall(r"(\d+(\.\d+)?)|$", timescale)[0][0])
-                unit      = re.findall(r"s|ms|us|ns|ps|fs|$", timescale)[0]
-                factor = {
-                    "s":  '1e0',
-                    "ms": '1e-3',
-                    "us": '1e-6',
-                    "ns": '1e-9',
-                    "ps": '1e-12',
-                    "fs": '1e-15',
-                }[unit]
-                self.timescale["timescale"] = magnitude * Decimal(factor)
-                self.timescale["magnitude"] = magnitude
-                self.timescale["unit"]   = unit
-                self.timescale["factor"] = Decimal(factor)
-            elif '$comment' in line:
-                if not '$end' in line:
-                    while True:
-                        line = vcd_file.readline()
-                        if '$end' in line:
-                            break
-        callbacks.time(self, time, cur_sig_vals)
-        for aSignal in filter( lambda x: isinstance(x, Signal),self.data.values()):
-            aSignal.endtime = self.endtime
-        vcd_file.close()
+                    if matches_re or (reference in signals_set) or all_sigs:
+                        self.signals.append(reference)
+                        if identifier_code not in self.data:
+                            self.data[identifier_code] = Signal(size, type)
+                        self.data[identifier_code].references.append(reference)
+                        self.references_to_ids[reference] = identifier_code
+                        cur_sig_vals[identifier_code] = 'x'
+                elif '$timescale' in line:
+                    if not '$end' in line:
+                        while True:
+                            line += " " + vcd_file.readline().strip().rstrip()
+                            if '$end'  in line:
+                                break
+                    timescale = ' '.join(line.split()[1:-1])
+                    magnitude = Decimal(re.findall(r"(\d+(\.\d+)?)|$", timescale)[0][0])
+                    unit      = re.findall(r"s|ms|us|ns|ps|fs|$", timescale)[0]
+                    factor = {
+                        "s":  '1e0',
+                        "ms": '1e-3',
+                        "us": '1e-6',
+                        "ns": '1e-9',
+                        "ps": '1e-12',
+                        "fs": '1e-15',
+                    }[unit]
+                    self.timescale["timescale"] = magnitude * Decimal(factor)
+                    self.timescale["magnitude"] = magnitude
+                    self.timescale["unit"]   = unit
+                    self.timescale["factor"] = Decimal(factor)
+                elif '$comment' in line:
+                    if not '$end' in line:
+                        while True:
+                            line = vcd_file.readline()
+                            if '$end' in line:
+                                break
+            callbacks.time(self, time, cur_sig_vals)
+            for aSignal in filter( lambda x: isinstance(x, Signal),self.data.values()):
+                aSignal.endtime = self.endtime
+        finally:
+            vcd_file.close()
 
     def _add_value_identifier_code(
         self, time, value, identifier_code,
