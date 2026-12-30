@@ -273,7 +273,8 @@ class VCDVCD(object):
                         line = vcd_file.readline()
                         if '$end' in line:
                             break
-        callbacks.time(self, time, cur_sig_vals)
+        if not only_sigs:
+            callbacks.time(self, time, cur_sig_vals)
         for aSignal in filter( lambda x: isinstance(x, Signal),self.data.values()):
             aSignal.endtime = self.endtime
         vcd_file.close()
