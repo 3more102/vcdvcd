@@ -200,6 +200,48 @@ $end
             else:
                 self.assertEqual(int(signal_d,2), ((t - 4)//2)%4)
 
+    def test_print_real_value_formatting(self):
+        import io
+        from contextlib import redirect_stdout
+        vcd_string = '''$scope module top $end
+$var real 64 ! analog_value $end
+$var wire 4 " bits [3:0] $end
+$upscope $end
+$enddefinitions $end
+#0
+r1.25 !
+b1010 "
+#2
+r-3.5e-2 !
+b0011 "
+#4
+r10 !
+bxxxx "
+'''
+        for callback in (vcdvcd.PrintDumpsStreamParserCallbacks,
+                         vcdvcd.PrintDeltasStreamParserCallbacks):
+            with self.subTest(callback=callback):
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    vcd = VCDVCD(vcd_string=vcd_string, callbacks=callback())
+                lines = [line.split() for line in output.getvalue().splitlines()]
+                if callback is vcdvcd.PrintDeltasStreamParserCallbacks:
+                    self.assertEqual(lines, [
+                        ['0', '1.25', 'top.analog_value'],
+                        ['0', 'a', 'top.bits[3:0]'],
+                        ['2', '-3.5e-2', 'top.analog_value'],
+                        ['2', '3', 'top.bits[3:0]'],
+                        ['4', '10', 'top.analog_value'],
+                        ['4', 'x', 'top.bits[3:0]'],
+                    ])
+                else:
+                    self.assertEqual(lines[-3:], [
+                        ['0', '1.25', 'a'], ['2', '-3.5e-2', '3'],
+                        ['4', '10', 'x'],
+                    ])
+                self.assertEqual(vcd['top.analog_value'].tv,
+                                 [(0, '1.25'), (2, '-3.5e-2'), (4, '10')])
+
     def test_toplevel_signal(self):
         vcd = VCDVCD(vcd_string=self.SMALL_CLOCK_VCD)
         signal = vcd['clock']

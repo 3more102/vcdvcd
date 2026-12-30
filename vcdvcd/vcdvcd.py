@@ -494,7 +494,7 @@ class PrintDeltasStreamParserCallbacks(StreamParserCallbacks):
     ):
         print('{} {} {}'.format(
             time,
-            binary_string_to_hex(value),
+            _format_signal_value(value, vcd.data[identifier_code].var_type),
             vcd.data[identifier_code].references[0])
         )
 
@@ -557,10 +557,16 @@ class PrintDumpsStreamParserCallbacks(StreamParserCallbacks):
                 identifier_code = vcd.references_to_ids[ref]
                 value = cur_sig_vals[identifier_code]
                 ss.append('{0:>{1}s}'.format(
-                    binary_string_to_hex(value),
+                    _format_signal_value(value, vcd.data[identifier_code].var_type),
                     self._references_to_widths[ref])
                 )
             print(' '.join(ss))
+
+def _format_signal_value(value, var_type):
+    """Keep real-valued changes as written; convert binary values to hex."""
+    if var_type in ('real', 'realtime'):
+        return value
+    return binary_string_to_hex(value)
 
 def binary_string_to_hex(s):
     """
