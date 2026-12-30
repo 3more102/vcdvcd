@@ -535,14 +535,16 @@ class PrintDumpsStreamParserCallbacks(StreamParserCallbacks):
                 i = 1
             identifier_code = vcd.references_to_ids[ref]
             size = int(vcd.data[identifier_code].size)
-            width = max(((size // 4)), int(math.floor(math.log10(i))) + 1)
-            self._references_to_widths[ref] = width
+            width = max((size + 3) // 4, int(math.floor(math.log10(i))) + 1)
+            self._references_to_widths[ref] = max(
+                width, self._references_to_widths.get(ref, 0))
         print()
         print('0 '.format(i, ), end='')
         for i, ref in enumerate(self._print_dumps_refs, 1):
             print('{0:>{1}d} '.format(i, self._references_to_widths[ref]), end='')
         print()
-        print('=' * (sum(self._references_to_widths.values()) + len(self._references_to_widths) + 1))
+        print('=' * (sum(self._references_to_widths[ref] + 1
+                         for ref in self._print_dumps_refs) + 1))
 
     def time(
         self,
