@@ -222,7 +222,13 @@ class VCDVCD(object):
                 if store_scopes:
                     scopes_stack.pop()
             elif '$var' in line:
+                # A declaration may span multiple lines before its $end.
                 ls = line.split()
+                while len(ls) < 6 or ls[-1] != '$end':
+                    continuation = vcd_file.readline()
+                    if not continuation:
+                        raise ValueError('Unterminated $var declaration')
+                    ls.extend(continuation.split())
                 type = ls[1]
                 size = ls[2]
                 identifier_code = ls[3]

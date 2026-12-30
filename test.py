@@ -291,5 +291,38 @@ $end
         # but its badly rounded
         self.assertAlmostEqual(Decimal('6.666E-9') * Decimal('150E6'), 1, places=3)
 
+    def test_multiline_var_declarations(self):
+        # Declaration whitespace is not part of the signal reference.
+        for declaration in (
+            '$var wire 4 ! data [3:0] $end',
+            '$var\n wire 4 ! data [3:0] $end',
+            '$var wire\n 4 !\n data [3:0]\n $end',
+            '$var wire 4 ! data\n [3:0] $end',
+            '$var wire 4 ! data [3:0]\n $end',
+        ):
+            with self.subTest(declaration=declaration):
+                text = (
+                    '$scope module top $end\n' + declaration +
+                    '\n$var wire 4 ! alias [3:0] $end\n'
+                    '$var wire 1 " ready $end\n$upscope $end\n'
+                    '$enddefinitions $end\n#0\nb0001 !\n0"\n'
+                    '#5\nb1010 !\n1"\n'
+                )
+                vcd = VCDVCD(vcd_string=text, store_scopes=True)
+                self.assertEqual(vcd.signals, [
+                    'top.data[3:0]', 'top.alias[3:0]', 'top.ready',
+                ])
+                self.assertIs(vcd['top.data[3:0]'], vcd['top.alias[3:0]'])
+                self.assertEqual(vcd['top']['data[3:0]'].tv,
+                                 [(0, '0001'), (5, '1010')])
+                self.assertEqual(vcd['top.ready'].tv, [(0, '0'), (5, '1')])
+                only = VCDVCD(vcd_string=text, only_sigs=True)
+                self.assertEqual(only.signals, vcd.signals)
+                selected = VCDVCD(vcd_string=text, signals=['top.data[3:0]'])
+                self.assertEqual(selected.signals, ['top.data[3:0]'])
+                self.assertEqual(selected['top.data[3:0]'].tv,
+                                 [(0, '0001'), (5, '1010')])
+
+
 if __name__ == '__main__':
     unittest.main()
