@@ -179,15 +179,18 @@ class VCDVCD(object):
             if line == '':
                 continue
             if line0 == '#':
+                next_time = int(line.split()[0][1:])
+                if to_time is not None and next_time > to_time:
+                    # The final callback below flushes the last accepted time.
+                    # Do not expose the rejected timestamp in metadata or callbacks.
+                    break
                 callbacks.time(self, time, cur_sig_vals)
-                time = int(line.split()[0][1:])
+                time = next_time
                 if first_time:
                     self.begintime = time
                     first_time = False
                 self.endtime = time
                 self.signal_changed = False
-                if to_time is not None and time > to_time:
-                    break
                 # If value change happens on same line, handle them here
                 changes = list(filter(None, line.split()[1:]))
                 if len(changes) > 0:

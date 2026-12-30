@@ -4,6 +4,7 @@ import unittest
 import re
 
 from vcdvcd import VCDVCD
+from vcdvcd.vcdvcd import StreamParserCallbacks
 import vcdvcd
 
 class Test(unittest.TestCase):
@@ -290,6 +291,57 @@ $end
         self.assertEqual(vcd.timescale["factor"], Decimal('1E-12'))
         # but its badly rounded
         self.assertAlmostEqual(Decimal('6.666E-9') * Decimal('150E6'), 1, places=3)
+
+class Recorder(StreamParserCallbacks):
+    def __init__(self):
+        self.times = []
+        self.values = []
+
+    def time(self, vcd, time, cur_sig_vals):
+        self.times.append((time, dict(cur_sig_vals)))
+
+    def value(self, vcd, time, value, identifier_code, cur_sig_vals):
+        self.values.append((time, value))
+
+
+HEADER = '$var wire 1 ! clock $end\n$enddefinitions $end\n'
+
+
+class TestCutoff(unittest.TestCase):
+    def test_cutoff_excludes_future_metadata_and_callbacks(self):
+        for store_tvs in (True, False):
+            with self.subTest(store_tvs=store_tvs):
+                recorder = Recorder()
+                vcd = VCDVCD(vcd_string=HEADER + '#0 0!\n#5 1!\n#10 0!\n',
+                             to_time=7, callbacks=recorder, store_tvs=store_tvs)
+                self.assertEqual(vcd.endtime, 5)
+                self.assertEqual(vcd['clock'].endtime, 5)
+                self.assertEqual(recorder.times, [(0, {'!': 'x'}),
+                                                  (0, {'!': '0'}),
+                                                  (5, {'!': '1'})])
+                self.assertEqual(recorder.values, [(0, '0'), (5, '1')])
+                self.assertEqual(vcd['clock'].tv,
+                                 [(0, '0'), (5, '1')] if store_tvs else [])
+
+    def test_first_future_marker_retains_empty_metadata(self):
+        recorder = Recorder()
+        vcd = VCDVCD(vcd_string=HEADER+'#10 1!\n', to_time=3, callbacks=recorder)
+        self.assertEqual(vcd.begintime, 0)
+        self.assertEqual(vcd.endtime, 0)
+        self.assertEqual(recorder.times, [(0, {'!': 'x'})])
+        self.assertEqual(recorder.values, [])
+
+    def test_inclusive_and_unrestricted_controls(self):
+        for cutoff in (10, 20, None):
+            with self.subTest(cutoff=cutoff):
+                recorder = Recorder()
+                vcd = VCDVCD(vcd_string=HEADER+'#3 0!\n#8 1!\n#10\n',
+                             to_time=cutoff, callbacks=recorder)
+                self.assertEqual(vcd.begintime, 3)
+                self.assertEqual(vcd.endtime, 10)
+                self.assertEqual([row[0] for row in recorder.times], [0, 3, 8, 10])
+                self.assertEqual(recorder.values, [(3, '0'), (8, '1')])
+
 
 if __name__ == '__main__':
     unittest.main()
